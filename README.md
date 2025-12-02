@@ -34,23 +34,23 @@ Dengan arsitektur ini, sistem dapat mengoptimalkan **throughput** dan **biaya** 
 ```mermaid
 flowchart TB
     subgraph Client["👤 Client (Browser)"]
-        Dashboard["Web Dashboard"]
+        Dashboard["Dashboard Web"]
     end
     
     subgraph VPS["☁️ VPS - Master Node"]
-        API["Flask API Server\n:5000"]
-        Router["Smart Router"]
-        Registry["Node Registry"]
-        TokenMgr["Token Manager"]
-        DB[(SQLite\nMetadata DB)]
-        Benchmark["Benchmark Logger"]
+        API["Server API Flask\n:5000"]
+        Router["Router Pintar"]
+        Registry["Registry Node"]
+        TokenMgr["Manajer Token"]
+        DB[(SQLite\nDatabase Metadata)]
+        Benchmark["Pencatat Benchmark"]
     end
     
-    subgraph Network["🔒 Tailscale VPN Network"]
-        TS["Encrypted P2P Connection"]
+    subgraph Network["🔒 Jaringan VPN Tailscale"]
+        TS["Koneksi P2P Terenkripsi"]
     end
     
-    subgraph Workers["💻 Worker Nodes (Local PCs)"]
+    subgraph Workers["💻 Worker Nodes (PC Lokal)"]
         W1["Worker 1\ndesti-pc\n:6001"]
         W2["Worker 2\nrenasya-pc\n:6001"]
         W3["Worker 3\nrovi-pc\n:6001"]
@@ -70,7 +70,7 @@ flowchart TB
     TS <-.-> W3
     TS <-.-> W4
     
-    Dashboard -->|"File > 10MB\n(Direct Transfer)"| TS
+    Dashboard -->|"File > 10MB\n(Transfer Langsung)"| TS
 ```
 
 ### Sequence Diagram - Upload File
@@ -80,35 +80,35 @@ sequenceDiagram
     autonumber
     participant C as Client (Browser)
     participant M as Master Node (VPS)
-    participant W as Worker Node (Local PC)
+    participant W as Worker Node (PC Lokal)
     
-    Note over W,M: Worker Registration (Startup)
+    Note over W,M: Registrasi Worker (Saat Startup)
     W->>M: POST /api/heartbeat
-    M-->>W: 201 OK (Registered)
+    M-->>W: 201 OK (Terdaftar)
     
-    loop Every 10 seconds
+    loop Setiap 10 detik
         W->>M: POST /api/heartbeat
         M-->>W: 200 OK
     end
     
     Note over C,M: User Upload File (> 10MB)
     C->>M: POST /api/request_upload {filename, size_mb}
-    M->>M: Smart Router: Check size > 10MB
-    M->>M: Select best Worker (most free space)
-    M->>M: Generate upload token
+    M->>M: Router Pintar: Cek ukuran > 10MB
+    M->>M: Pilih Worker terbaik (space paling besar)
+    M->>M: Generate token upload
     M-->>C: {action: "direct_transfer", target_ip, token}
     
     C->>W: POST /api/store_file + File + Token
     W->>M: POST /api/validate_token
     M-->>W: 200 OK (Valid)
-    W->>W: Save file to storage
+    W->>W: Simpan file ke storage
     W->>M: POST /api/upload_confirm
-    M->>M: Save metadata to DB
-    M->>M: Log to benchmark_log.csv
+    M->>M: Simpan metadata ke DB
+    M->>M: Catat ke benchmark_log.csv
     W-->>C: 201 OK {file_id, upload_time}
 ```
 
-### Sequence Diagram - Fault Tolerance
+### Sequence Diagram - Fault Tolerance (Toleransi Kegagalan)
 
 ```mermaid
 sequenceDiagram
@@ -116,29 +116,29 @@ sequenceDiagram
     participant W as Worker Node
     participant S as Health Scheduler
     
-    Note over M,W: Normal Operation
-    W->>M: Heartbeat (every 10s)
-    M->>M: Update last_heartbeat timestamp
+    Note over M,W: Operasi Normal
+    W->>M: Heartbeat (setiap 10 detik)
+    M->>M: Update timestamp heartbeat terakhir
     
-    Note over W: Worker Crashes/Disconnects
-    W-xM: No heartbeat
+    Note over W: Worker Mati/Terputus
+    W-xM: Tidak ada heartbeat
     
-    loop Every 10 seconds
-        S->>M: Check stale nodes
-        M->>M: Compare timestamps
-        Note over M: If last_heartbeat > 15s ago
+    loop Setiap 10 detik
+        S->>M: Cek node yang tidak aktif
+        M->>M: Bandingkan timestamp
+        Note over M: Jika heartbeat terakhir > 15 detik
         M->>M: Set status = OFFLINE
     end
     
-    Note over M: Dashboard shows OFFLINE (red)
+    Note over M: Dashboard menampilkan OFFLINE (merah)
     
-    Note over W: Worker Recovers
+    Note over W: Worker Hidup Kembali
     W->>M: Heartbeat
     M->>M: Set status = ONLINE
-    Note over M: Dashboard shows ONLINE (green)
+    Note over M: Dashboard menampilkan ONLINE (hijau)
 ```
 
-### Sequence Diagram - Secure Upload (Token Authorization)
+### Sequence Diagram - Secure Upload (Otorisasi Token)
 
 ```mermaid
 sequenceDiagram
@@ -147,11 +147,11 @@ sequenceDiagram
     participant M as Master Node
     participant W as Worker Node
     
-    Note over C,W: Secure Upload dengan Token
+    Note over C,W: Upload Aman dengan Token
     
     C->>M: POST /api/request_upload {filename, size}
     M->>M: Generate token unik (UUID)
-    M->>M: Simpan token ke database (expired: 5 menit)
+    M->>M: Simpan token ke database (kadaluarsa: 5 menit)
     M-->>C: {token: "abc-123", target_ip: "100.x.x.x"}
     
     C->>W: POST /api/store_file + File + Token
@@ -161,34 +161,34 @@ sequenceDiagram
         M-->>W: 200 OK {valid: true}
         W->>W: Simpan file ke storage
         W->>M: POST /api/upload_confirm
-        M->>M: Invalidate token (sudah dipakai)
+        M->>M: Invalidasi token (sudah dipakai)
         W-->>C: 201 OK - Upload berhasil
-    else Token Invalid/Expired
+    else Token Tidak Valid/Kadaluarsa
         M-->>W: 401 Unauthorized
         W-->>C: 401 - Upload ditolak
     end
 ```
 
-### Smart Routing Logic
+### Logika Smart Routing
 
 ```mermaid
 flowchart TD
-    A[Client Request Upload] --> B{File Size > 10MB?}
-    B -->|Yes| C[Select Worker Node]
-    B -->|No| D[Upload to VPS Singapore]
+    A[Client Request Upload] --> B{Ukuran File > 10MB?}
+    B -->|Ya| C[Pilih Worker Node]
+    B -->|Tidak| D[Upload ke VPS Singapore]
     
-    C --> E{Any Worker Online?}
-    E -->|Yes| F[Pick Worker with Most Free Space]
-    E -->|No| G[Return Error: No Workers]
+    C --> E{Ada Worker Online?}
+    E -->|Ya| F[Pilih Worker dengan Space Terbesar]
+    E -->|Tidak| G[Return Error: Tidak Ada Worker]
     
-    F --> H[Generate Upload Token]
-    H --> I[Return: direct_transfer + Worker IP]
+    F --> H[Generate Token Upload]
+    H --> I[Return: direct_transfer + IP Worker]
     
-    D --> J[Generate Upload Token]
+    D --> J[Generate Token Upload]
     J --> K[Return: local_upload]
     
-    I --> L[Client uploads directly to Worker]
-    K --> M[Client uploads to Master]
+    I --> L[Client upload langsung ke Worker]
+    K --> M[Client upload ke Master]
 ```
 
 ---
@@ -275,21 +275,21 @@ Koneksi aman antar node menggunakan encrypted tunnel, memungkinkan Worker di jar
 ```
 HybriDFS/
 ├── master/                     # Master Node (VPS)
-│   ├── app.py                 # Flask API server
-│   ├── router.py              # Smart routing logic
-│   ├── registry.py            # Worker node registry
-│   ├── token_manager.py       # Upload token management
-│   ├── benchmark.py           # Performance logging
-│   ├── scheduler.py           # Background health check
-│   ├── database.py            # SQLite operations
-│   ├── models.py              # Data models
+│   ├── app.py                 # Server API Flask
+│   ├── router.py              # Logika routing pintar
+│   ├── registry.py            # Registry worker node
+│   ├── token_manager.py       # Manajemen token upload
+│   ├── benchmark.py           # Pencatatan performa
+│   ├── scheduler.py           # Pengecekan kesehatan background
+│   ├── database.py            # Operasi SQLite
+│   ├── models.py              # Model data
 │   └── templates/
-│       └── dashboard.html     # Web dashboard UI
+│       └── dashboard.html     # UI dashboard web
 │
-├── worker/                     # Worker Node (Local PC)
-│   ├── app.py                 # Flask API server
-│   ├── heartbeat.py           # Heartbeat service
-│   ├── storage.py             # File storage management
+├── worker/                     # Worker Node (PC Lokal)
+│   ├── app.py                 # Server API Flask
+│   ├── heartbeat.py           # Service heartbeat
+│   ├── storage.py             # Manajemen penyimpanan file
 │   └── __main__.py            # Entry point
 │
 ├── tests/                      # Test suite
@@ -297,12 +297,12 @@ HybriDFS/
 │   └── integration/           # Integration tests
 │
 ├── docker/
-│   └── Dockerfile.worker      # Docker image for worker
+│   └── Dockerfile.worker      # Docker image untuk worker
 │
-├── config.py                   # Configuration settings
-├── docker-compose.yml          # Multi-worker setup
-├── requirements.txt            # Python dependencies
-└── benchmark_log.csv           # Upload performance log
+├── config.py                   # Pengaturan konfigurasi
+├── docker-compose.yml          # Setup multi-worker
+├── requirements.txt            # Dependencies Python
+└── benchmark_log.csv           # Log performa upload
 ```
 
 ---
@@ -312,10 +312,10 @@ HybriDFS/
 ### Prerequisites
 
 - Python 3.9+
-- Tailscale account
-- Docker (optional, untuk menjalankan worker di container)
+- Akun Tailscale
+- Docker (opsional, untuk menjalankan worker di container)
 
-### 1. Setup Tailscale Network
+### 1. Setup Jaringan Tailscale
 
 #### Di VPS (Master Node):
 ```bash
@@ -327,7 +327,7 @@ sudo tailscale up
 # Buka URL yang muncul di browser untuk login
 ```
 
-#### Di Local PC (Worker Node):
+#### Di PC Lokal (Worker Node):
 ```bash
 # Windows: Download dari https://tailscale.com/download/windows
 # Linux:
@@ -361,7 +361,7 @@ python -m master.app
 # Dashboard: http://<TAILSCALE_IP>:5000/dashboard
 ```
 
-### 3. Jalankan Worker Node (di Local PC)
+### 3. Jalankan Worker Node (di PC Lokal)
 
 #### Windows (PowerShell):
 ```powershell
@@ -422,7 +422,7 @@ http://<IP_TAILSCALE_VPS>:5000/dashboard
 | `/api/nodes` | GET | List semua worker nodes |
 | `/api/download/<id>` | GET | Download file |
 | `/api/benchmark` | GET | Data benchmark |
-| `/dashboard` | GET | Web dashboard |
+| `/dashboard` | GET | Dashboard web |
 
 ### Worker Node API
 
