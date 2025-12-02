@@ -572,7 +572,36 @@
             {% endif %}
         </div>
 
-        <!-- Benchmark Info -->
+        <!-- Benchmark Log -->
+        <div class="card">
+            <div class="card-header">
+                <h2>Benchmark Log</h2>
+                <button class="btn btn-secondary" onclick="refreshBenchmark()">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    Refresh
+                </button>
+            </div>
+            <div id="benchmark-container">
+                <table class="files-table" id="benchmark-table">
+                    <thead>
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>File Size</th>
+                            <th>Upload Time</th>
+                            <th>Throughput</th>
+                            <th>Target Node</th>
+                        </tr>
+                    </thead>
+                    <tbody id="benchmark-body">
+                        <tr><td colspan="5" class="empty-state" style="padding: 20px;">Loading benchmark data...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- System Info -->
         <div class="card">
             <div class="card-header">
                 <h2>System Info</h2>
@@ -825,6 +854,35 @@
             if (e.target.id === 'delete-modal') closeModal();
         });
 
+        // Load benchmark data
+        async function refreshBenchmark() {
+            try {
+                const response = await fetch('/api/benchmark');
+                const data = await response.json();
+                const tbody = document.getElementById('benchmark-body');
+                
+                if (data.entries && data.entries.length > 0) {
+                    tbody.innerHTML = data.entries.slice(-10).reverse().map(entry => `
+                        <tr>
+                            <td style="font-size: 0.85em;">${entry.timestamp || '-'}</td>
+                            <td><strong>${parseFloat(entry.size_mb || 0).toFixed(2)} MB</strong></td>
+                            <td>${parseFloat(entry.upload_time || 0).toFixed(3)} s</td>
+                            <td style="color: #00ff88; font-weight: bold;">${parseFloat(entry.throughput || 0).toFixed(2)} MB/s</td>
+                            <td><span style="font-family: monospace; color: #00d4ff;">${entry.target_node || '-'}</span></td>
+                        </tr>
+                    `).join('');
+                } else {
+                    tbody.innerHTML = '<tr><td colspan="5" class="empty-state" style="padding: 20px; text-align: center; color: #666;">No benchmark data yet. Upload a file to see metrics.</td></tr>';
+                }
+            } catch (error) {
+                console.error('Failed to load benchmark:', error);
+                document.getElementById('benchmark-body').innerHTML = '<tr><td colspan="5" class="empty-state" style="padding: 20px; text-align: center; color: #666;">Failed to load benchmark data</td></tr>';
+            }
+        }
+        
+        // Load benchmark on page load
+        refreshBenchmark();
+
         // Auto-refresh every 10 seconds
         setInterval(() => {
             fetch('/api/nodes')
@@ -836,6 +894,7 @@
                     const totalSpace = data.nodes.reduce((sum, n) => sum + n.free_space_gb, 0);
                     document.getElementById('stat-storage').textContent = totalSpace.toFixed(1);
                 });
+            refreshBenchmark();
         }, 10000);
     </script>
 </body>

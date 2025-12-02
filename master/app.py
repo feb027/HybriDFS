@@ -370,7 +370,16 @@ def create_app(config_name: str = None, db: Database = None) -> Flask:
     def get_benchmark():
         """Ambil data benchmark."""
         entries = benchmark_logger.get_entries()
-        return jsonify({'entries': entries}), 200
+        result = []
+        for entry in entries:
+            result.append({
+                'timestamp': entry.timestamp.strftime('%Y-%m-%d %H:%M:%S'),
+                'size_mb': entry.file_size_mb,
+                'upload_time': entry.upload_time_sec,
+                'throughput': entry.throughput_mbps,
+                'target_node': entry.target_node
+            })
+        return jsonify({'entries': result}), 200
     
     def _parse_datetime(value) -> Optional[datetime]:
         """Parse datetime dari SQLite."""
