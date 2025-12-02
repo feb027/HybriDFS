@@ -809,7 +809,7 @@
                         showToast(data.error, 'error');
                     }
                 } else {
-                    // File langsung dari master-local, trigger download
+                    // File langsung dari vps-singapore, trigger download
                     window.open(`/api/download/${fileId}`, '_blank');
                     showToast(`Downloading ${filename}...`, 'success');
                 }

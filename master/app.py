@@ -301,12 +301,12 @@ def create_app(config_name: str = None, db: Database = None) -> Flask:
             cursor.execute('''
                 INSERT INTO files (filename, size_mb, stored_on_node, upload_timestamp)
                 VALUES (?, ?, ?, ?)
-            ''', (filename, size_mb, 'master-local', now))
+            ''', (filename, size_mb, 'vps-singapore', now))
             db_file_id = cursor.lastrowid
         
         # Log benchmark
         if upload_time > 0:
-            benchmark_logger.log_upload(size_mb, upload_time, 'master-local')
+            benchmark_logger.log_upload(size_mb, upload_time, 'vps-singapore')
         
         return jsonify({
             'status': 'ok',
@@ -333,7 +333,7 @@ def create_app(config_name: str = None, db: Database = None) -> Flask:
 
     @app.route('/api/download/<int:file_id>', methods=['GET'])
     def download_file_proxy(file_id: int):
-        """Proxy download untuk file dari worker atau master-local."""
+        """Proxy download untuk file dari worker atau vps-singapore."""
         row = db.fetch_one("SELECT * FROM files WHERE file_id = ?", (file_id,))
         
         if not row:
@@ -342,8 +342,8 @@ def create_app(config_name: str = None, db: Database = None) -> Flask:
         filename = row['filename']
         stored_on = row['stored_on_node']
         
-        # Jika file di master-local
-        if stored_on == 'master-local':
+        # Jika file di vps-singapore (master node)
+        if stored_on == 'vps-singapore':
             storage_path = os.path.join(os.path.dirname(__file__), '..', 'master_storage')
             # Cari file dengan pattern file_id_filename
             for f in os.listdir(storage_path):
