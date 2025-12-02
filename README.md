@@ -51,10 +51,10 @@ flowchart TB
     end
     
     subgraph Workers["💻 Worker Nodes (Local PCs)"]
-        W1["Worker 1\nfebnawan-pc\n:6001"]
-        W2["Worker 2\nanggota2-pc\n:6001"]
-        W3["Worker 3\nanggota3-pc\n:6001"]
-        W4["Worker 4\nanggota4-pc\n:6001"]
+        W1["Worker 1\ndesti-pc\n:6001"]
+        W2["Worker 2\nrenasya-pc\n:6001"]
+        W3["Worker 3\nrovi-pc\n:6001"]
+        W4["Worker 4\nfebnawan-pc\n:6001"]
     end
     
     Dashboard <--> API
