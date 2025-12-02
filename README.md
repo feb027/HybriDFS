@@ -2,17 +2,17 @@
 
 **High-Performance Distributed File Storage with Hybrid Cloud-Edge Architecture**
 
-> Tugas Besar UAS - Sistem Terdistribusi  
-> **Kelompok 3**
+> Tugas Besar UAS - Komputasi Paralel dan Terdistribusi  
+> **Kelompok 5A**
 
 ## 👥 Anggota Kelompok
 
 | No | Nama | NIM |
 |----|------|-----|
-| 1 | Febnawan Fatur Rochman | [NIM] |
-| 2 | [Nama Anggota 2] | [NIM] |
-| 3 | [Nama Anggota 3] | [NIM] |
-| 4 | [Nama Anggota 4] | [NIM] |
+| 1 | Desti Karmini Nudhatilah | 237006001 |
+| 2 | Renasya Malkahaq | 237006007 |
+| 3 | Rovi Fauzan | 237006022 |
+| 4 | Febnawan Fatur Rochman | 237006029 |
 
 ---
 
