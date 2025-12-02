@@ -1,0 +1,40 @@
+# Dockerfile untuk Master Node HybriDFS
+# Production deployment dengan Gunicorn
+
+FROM python:3.9-slim
+
+WORKDIR /app
+
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy requirements dan install dependencies
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy master code
+COPY master/ ./master/
+COPY config.py .
+
+# Buat direktori untuk database dan benchmark
+RUN mkdir -p /app/data
+
+# Set environment variables
+ENV FLASK_ENV=production
+ENV DATABASE_PATH=/app/data/hybridfs.db
+ENV BENCHMARK_LOG_PATH=/app/data/benchmark_log.csv
+
+# Expose port
+EXPOSE 5000
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:5000/api/nodes || exit 1
+
+# Run dengan Gunicorn
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2", "--threads", "4", "master.app:create_app('production')"]

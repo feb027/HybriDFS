@@ -1,0 +1,49 @@
+# Git
+.git
+.gitignore
+
+# Python
+__pycache__
+*.py[cod]
+*$py.class
+*.so
+.Python
+.hypothesis
+
+# Virtual environments
+venv
+env
+.venv
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+.kiro
+
+# Testing
+.pytest_cache
+.coverage
+htmlcov
+tests
+
+# Logs and databases
+*.log
+*.db
+*.csv
+benchmark_log.csv
+
+# Docker
+docker-compose*.yml
+Dockerfile*
+
+# Documentation
+*.md
+!requirements.txt
+
+# Master node (tidak perlu di worker container)
+master
+
+# Storage (akan di-mount sebagai volume)
+storage

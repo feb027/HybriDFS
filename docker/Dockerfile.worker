@@ -1,0 +1,44 @@
+# Dockerfile untuk Worker Node HybriDFS
+# Base image: python:3.9-slim
+
+FROM python:3.9-slim
+
+# Set working directory
+WORKDIR /app
+
+# Set environment variables
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy requirements dan install dependencies
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy worker code
+COPY worker/ ./worker/
+COPY config.py .
+
+# Buat direktori storage
+RUN mkdir -p /app/storage
+
+# Set default environment variables
+ENV FLASK_ENV=production
+ENV WORKER_HOST=0.0.0.0
+ENV WORKER_PORT=6001
+ENV STORAGE_PATH=/app/storage
+ENV MASTER_URL=http://host.docker.internal:5000
+
+# Expose port
+EXPOSE 6001
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:${WORKER_PORT}/api/health || exit 1
+
+# Run worker
+CMD ["python", "-m", "worker"]
