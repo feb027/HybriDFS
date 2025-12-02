@@ -21,8 +21,8 @@ class Config:
     LARGE_FILE_THRESHOLD_MB = 10.0
     
     # Heartbeat settings
-    HEARTBEAT_INTERVAL_SEC = 30
-    HEARTBEAT_TIMEOUT_SEC = 60
+    HEARTBEAT_INTERVAL_SEC = 10
+    HEARTBEAT_TIMEOUT_SEC = 15
     
     # Token settings
     TOKEN_EXPIRY_SEC = 300  # 5 minutes

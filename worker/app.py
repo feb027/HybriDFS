@@ -25,6 +25,22 @@ def create_app(config_name: str = None, storage: FileStorage = None) -> Flask:
     config = get_config(config_name)
     app.config.from_object(config)
     
+    # Enable CORS untuk semua routes
+    @app.after_request
+    def after_request(response):
+        response.headers['Access-Control-Allow-Origin'] = '*'
+        response.headers['Access-Control-Allow-Headers'] = 'Content-Type, X-Upload-Token, Authorization'
+        response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS'
+        response.headers['Access-Control-Max-Age'] = '3600'
+        return response
+    
+    # Handle preflight OPTIONS request
+    @app.route('/api/store_file', methods=['OPTIONS'])
+    @app.route('/api/download/<path:path>', methods=['OPTIONS'])
+    def handle_options(path=None):
+        response = app.make_default_options_response()
+        return response
+    
     # Konfigurasi worker dari environment
     node_id = os.getenv('WORKER_NODE_ID', 'worker-1')
     node_ip = os.getenv('WORKER_HOST', '127.0.0.1')
@@ -128,32 +144,37 @@ def create_app(config_name: str = None, storage: FileStorage = None) -> Flask:
 
     @app.route('/api/download/<file_id>', methods=['GET'])
     def download_file(file_id: str):
-        """Download file berdasarkan file_id."""
-        # Cek apakah file ada
-        if not storage.file_exists(file_id):
-            return jsonify({
-                'error': 'File not found',
-                'code': 'FILE_NOT_FOUND'
-            }), 404
-        
-        # Ambil nama file asli
-        filename = storage.get_filename(file_id) or file_id
-        
-        # Ambil file data
-        file_data = storage.get_file(file_id)
-        if file_data is None:
-            return jsonify({
-                'error': 'File not found',
-                'code': 'FILE_NOT_FOUND'
-            }), 404
-        
-        # Kirim file sebagai response
+        """Download file berdasarkan file_id atau filename."""
         from io import BytesIO
-        return send_file(
-            BytesIO(file_data),
-            download_name=filename,
-            as_attachment=True
-        )
+        
+        # Coba dulu sebagai file_id langsung
+        if storage.file_exists(file_id):
+            filename = storage.get_filename(file_id) or file_id
+            file_data = storage.get_file(file_id)
+            if file_data:
+                return send_file(
+                    BytesIO(file_data),
+                    download_name=filename,
+                    as_attachment=True
+                )
+        
+        # Jika tidak ditemukan, cari berdasarkan filename
+        file_ids = storage.list_files()
+        for fid in file_ids:
+            stored_filename = storage.get_filename(fid)
+            if stored_filename == file_id:  # file_id sebenarnya adalah filename
+                file_data = storage.get_file(fid)
+                if file_data:
+                    return send_file(
+                        BytesIO(file_data),
+                        download_name=stored_filename,
+                        as_attachment=True
+                    )
+        
+        return jsonify({
+            'error': 'File not found',
+            'code': 'FILE_NOT_FOUND'
+        }), 404
 
     @app.route('/api/health', methods=['GET'])
     def health_check():

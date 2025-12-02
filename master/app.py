@@ -1,10 +1,14 @@
 """
 Master Node Flask API HybriDFS.
 """
+import os
+import time
+import uuid
 from datetime import datetime
 from typing import Optional
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, request, send_file
+from werkzeug.utils import secure_filename
 
 from config import get_config
 from master.benchmark import BenchmarkLogger
@@ -249,6 +253,124 @@ def create_app(config_name: str = None, db: Database = None) -> Flask:
             'filename': upload_token.filename,
             'target_node': upload_token.target_node
         }), 200
+
+    @app.route('/api/store_file_local', methods=['POST'])
+    def store_file_local():
+        """Upload file kecil langsung ke Master Node."""
+        token = request.headers.get('X-Upload-Token') or request.form.get('token')
+        
+        if not token:
+            return jsonify({'error': 'Unauthorized', 'code': 'INVALID_TOKEN'}), 401
+        
+        upload_token = token_manager.validate_token(token)
+        if not upload_token:
+            return jsonify({'error': 'Invalid or expired token', 'code': 'INVALID_TOKEN'}), 401
+        
+        if 'file' not in request.files:
+            return jsonify({'error': 'No file provided', 'code': 'NO_FILE'}), 400
+        
+        file = request.files['file']
+        if file.filename == '':
+            return jsonify({'error': 'No file selected', 'code': 'NO_FILE'}), 400
+        
+        start_time = time.time()
+        
+        # Buat storage directory jika belum ada
+        storage_path = os.path.join(os.path.dirname(__file__), '..', 'master_storage')
+        os.makedirs(storage_path, exist_ok=True)
+        
+        # Generate unique file ID
+        file_id = str(uuid.uuid4())
+        filename = secure_filename(file.filename)
+        file_path = os.path.join(storage_path, f"{file_id}_{filename}")
+        
+        # Simpan file
+        file.save(file_path)
+        file_size = os.path.getsize(file_path)
+        size_mb = file_size / (1024 * 1024)
+        
+        upload_time = time.time() - start_time
+        
+        # Invalidate token
+        token_manager.invalidate_token(token)
+        
+        # Simpan metadata
+        now = datetime.now()
+        with db.connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute('''
+                INSERT INTO files (filename, size_mb, stored_on_node, upload_timestamp)
+                VALUES (?, ?, ?, ?)
+            ''', (filename, size_mb, 'master-local', now))
+            db_file_id = cursor.lastrowid
+        
+        # Log benchmark
+        if upload_time > 0:
+            benchmark_logger.log_upload(size_mb, upload_time, 'master-local')
+        
+        return jsonify({
+            'status': 'ok',
+            'file_id': file_id,
+            'filename': filename,
+            'size_mb': round(size_mb, 2),
+            'upload_time_sec': round(upload_time, 3)
+        }), 201
+
+    @app.route('/api/files/<int:file_id>', methods=['DELETE'])
+    def delete_file(file_id: int):
+        """Hapus file dari database (metadata only)."""
+        row = db.fetch_one("SELECT * FROM files WHERE file_id = ?", (file_id,))
+        
+        if not row:
+            return jsonify({'error': 'File not found', 'code': 'FILE_NOT_FOUND'}), 404
+        
+        # Hapus dari database
+        with db.connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("DELETE FROM files WHERE file_id = ?", (file_id,))
+        
+        return jsonify({'status': 'ok', 'message': 'File deleted'}), 200
+
+    @app.route('/api/download/<int:file_id>', methods=['GET'])
+    def download_file_proxy(file_id: int):
+        """Proxy download untuk file dari worker atau master-local."""
+        row = db.fetch_one("SELECT * FROM files WHERE file_id = ?", (file_id,))
+        
+        if not row:
+            return jsonify({'error': 'File not found', 'code': 'FILE_NOT_FOUND'}), 404
+        
+        filename = row['filename']
+        stored_on = row['stored_on_node']
+        
+        # Jika file di master-local
+        if stored_on == 'master-local':
+            storage_path = os.path.join(os.path.dirname(__file__), '..', 'master_storage')
+            # Cari file dengan pattern file_id_filename
+            for f in os.listdir(storage_path):
+                if f.endswith(f"_{filename}"):
+                    return send_file(
+                        os.path.join(storage_path, f),
+                        download_name=filename,
+                        as_attachment=True
+                    )
+            return jsonify({'error': 'File not found on disk', 'code': 'FILE_NOT_FOUND'}), 404
+        
+        # Jika file di worker node, return info untuk redirect
+        node = registry.get_node(stored_on)
+        if not node:
+            return jsonify({'error': 'Storage node not found', 'code': 'NODE_NOT_FOUND'}), 404
+        
+        return jsonify({
+            'redirect': True,
+            'download_url': f"http://{node.ip_address}:{node.port}/api/download/{filename}",
+            'node_status': node.status
+        }), 200
+
+    @app.route('/api/benchmark', methods=['GET'])
+    def get_benchmark():
+        """Ambil data benchmark."""
+        entries = benchmark_logger.get_entries()
+        return jsonify({'entries': entries}), 200
     
     def _parse_datetime(value) -> Optional[datetime]:
         """Parse datetime dari SQLite."""
