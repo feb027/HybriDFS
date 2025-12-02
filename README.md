@@ -138,13 +138,44 @@ sequenceDiagram
     Note over M: Dashboard shows ONLINE (green)
 ```
 
+### Sequence Diagram - Secure Upload (Token Authorization)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant M as Master Node
+    participant W as Worker Node
+    
+    Note over C,W: Secure Upload dengan Token
+    
+    C->>M: POST /api/request_upload {filename, size}
+    M->>M: Generate token unik (UUID)
+    M->>M: Simpan token ke database (expired: 5 menit)
+    M-->>C: {token: "abc-123", target_ip: "100.x.x.x"}
+    
+    C->>W: POST /api/store_file + File + Token
+    W->>M: POST /api/validate_token {token: "abc-123"}
+    
+    alt Token Valid
+        M-->>W: 200 OK {valid: true}
+        W->>W: Simpan file ke storage
+        W->>M: POST /api/upload_confirm
+        M->>M: Invalidate token (sudah dipakai)
+        W-->>C: 201 OK - Upload berhasil
+    else Token Invalid/Expired
+        M-->>W: 401 Unauthorized
+        W-->>C: 401 - Upload ditolak
+    end
+```
+
 ### Smart Routing Logic
 
 ```mermaid
 flowchart TD
     A[Client Request Upload] --> B{File Size > 10MB?}
     B -->|Yes| C[Select Worker Node]
-    B -->|No| D[Upload to Master Local]
+    B -->|No| D[Upload to VPS Singapore]
     
     C --> E{Any Worker Online?}
     E -->|Yes| F[Pick Worker with Most Free Space]
@@ -164,25 +195,78 @@ flowchart TD
 
 ## ✨ Fitur Utama
 
-| Fitur | Deskripsi |
-|-------|-----------|
-| **Smart Routing** | File >10MB otomatis diarahkan ke Worker Node untuk throughput tinggi |
-| **Multi-Worker Support** | Mendukung banyak Worker Node, otomatis load balancing |
-| **Fault Tolerance** | Deteksi node offline dalam 15 detik |
-| **Secure Upload** | Token-based authorization untuk setiap upload |
-| **Web Dashboard** | Monitoring real-time nodes dan files |
-| **Benchmark Logging** | Pencatatan throughput ke CSV |
-| **Tailscale VPN** | Koneksi aman antar node via encrypted tunnel |
+### 1. Smart Routing
+File >10MB otomatis diarahkan ke Worker Node untuk throughput tinggi, sedangkan file kecil disimpan di VPS.
+
+### 2. Multi-Worker Support
+Mendukung banyak Worker Node dengan otomatis load balancing berdasarkan free space terbesar.
+
+### 3. Fault Tolerance (Toleransi Kegagalan)
+
+Kemampuan sistem untuk mendeteksi dan menangani kegagalan node secara otomatis.
+
+**Cara Kerja:**
+- Setiap Worker mengirim **heartbeat** ke Master setiap **10 detik**
+- Master mencatat timestamp heartbeat terakhir
+- Jika tidak ada heartbeat selama **15 detik**, Master menandai node sebagai **OFFLINE**
+- Ketika Worker hidup kembali dan mengirim heartbeat, status kembali **ONLINE**
+
+**Manfaat:**
+- Sistem tetap berjalan meskipun ada Worker yang mati
+- Dashboard menampilkan status real-time (hijau = ONLINE, merah = OFFLINE)
+- Upload otomatis diarahkan ke Worker yang masih aktif
+
+### 4. Secure Upload (Token-Based Authorization)
+
+Sistem keamanan untuk memastikan hanya upload yang sah yang diterima oleh Worker.
+
+**Masalah yang Diatasi:**
+- Mencegah upload tidak sah ke Worker Node
+- Melindungi storage Worker dari penyalahgunaan
+
+**Cara Kerja:**
+1. Client meminta izin upload ke Master
+2. Master generate **token unik** (UUID) yang berlaku **5 menit**
+3. Token disimpan di database Master
+4. Client mengirim file ke Worker beserta token
+5. Worker memvalidasi token ke Master
+6. Jika valid → file disimpan, token di-invalidate (hanya bisa dipakai sekali)
+7. Jika tidak valid/expired → upload **ditolak** (401 Unauthorized)
+
+**Keamanan:**
+- Token bersifat **one-time use** (sekali pakai)
+- Token memiliki **expiry time** (5 menit)
+- Tanpa token valid, Worker menolak semua upload
+
+### 5. Web Dashboard
+Monitoring real-time untuk:
+- Status semua Worker Nodes (ONLINE/OFFLINE)
+- Daftar file yang tersimpan
+- Benchmark log (throughput upload)
+- Upload file langsung dari browser
+
+### 6. Benchmark Logging
+Pencatatan otomatis performa setiap upload ke file CSV meliputi:
+- Timestamp
+- Ukuran file (MB)
+- Waktu upload (detik)
+- Throughput (MB/s)
+- Target node
+
+### 7. Tailscale VPN
+Koneksi aman antar node menggunakan encrypted tunnel, memungkinkan Worker di jaringan berbeda (rumah masing-masing anggota) terhubung dengan aman.
 
 ---
 
 ## 🛠️ Tech Stack
 
-- **Backend**: Python 3.9+, Flask
-- **Database**: SQLite
-- **Network**: Tailscale VPN
-- **Container**: Docker, Docker Compose
-- **Testing**: Pytest, Hypothesis (Property-based testing)
+| Komponen | Teknologi |
+|----------|-----------|
+| Backend | Python 3.9+, Flask |
+| Database | SQLite |
+| Network | Tailscale VPN |
+| Container | Docker, Docker Compose |
+| Testing | Pytest, Hypothesis (Property-based testing) |
 
 ---
 
@@ -328,26 +412,26 @@ http://<IP_TAILSCALE_VPS>:5000/dashboard
 
 | Endpoint | Method | Deskripsi |
 |----------|--------|-----------|
-| `POST /api/heartbeat` | POST | Terima heartbeat dari worker |
-| `POST /api/request_upload` | POST | Request routing untuk upload |
-| `POST /api/upload_confirm` | POST | Konfirmasi upload selesai |
-| `POST /api/validate_token` | POST | Validasi upload token |
-| `GET /api/files` | GET | List semua file |
-| `GET /api/files/<id>` | GET | Detail file |
-| `DELETE /api/files/<id>` | DELETE | Hapus file |
-| `GET /api/nodes` | GET | List semua worker nodes |
-| `GET /api/download/<id>` | GET | Download file |
-| `GET /api/benchmark` | GET | Data benchmark |
-| `GET /dashboard` | GET | Web dashboard |
+| `/api/heartbeat` | POST | Terima heartbeat dari worker |
+| `/api/request_upload` | POST | Request routing untuk upload |
+| `/api/upload_confirm` | POST | Konfirmasi upload selesai |
+| `/api/validate_token` | POST | Validasi upload token |
+| `/api/files` | GET | List semua file |
+| `/api/files/<id>` | GET | Detail file |
+| `/api/files/<id>` | DELETE | Hapus file |
+| `/api/nodes` | GET | List semua worker nodes |
+| `/api/download/<id>` | GET | Download file |
+| `/api/benchmark` | GET | Data benchmark |
+| `/dashboard` | GET | Web dashboard |
 
 ### Worker Node API
 
 | Endpoint | Method | Deskripsi |
 |----------|--------|-----------|
-| `POST /api/store_file` | POST | Simpan file (dengan token) |
-| `GET /api/download/<file_id>` | GET | Download file |
-| `GET /api/health` | GET | Health check |
-| `GET /api/files` | GET | List file lokal |
+| `/api/store_file` | POST | Simpan file (dengan token) |
+| `/api/download/<file_id>` | GET | Download file |
+| `/api/health` | GET | Health check |
+| `/api/files` | GET | List file lokal |
 
 ---
 
@@ -373,8 +457,11 @@ Sistem otomatis mencatat performa upload ke `benchmark_log.csv`:
 
 ```csv
 Timestamp,FileSize_MB,UploadTime_Sec,Throughput_MBps,Target_Node
-2025-12-02T08:29:59,20.0,0.019,1017.28,worker-pc-local
+2025-12-02T08:29:59,20.0,0.019,1017.28,febnawan-pc
+2025-12-02T08:44:41,0.28,0.0006,450.67,vps-singapore
 ```
+
+Data benchmark juga dapat dilihat langsung di **Dashboard** pada bagian "Benchmark Log".
 
 ---
 
@@ -387,19 +474,7 @@ File `config.py`:
 | `LARGE_FILE_THRESHOLD_MB` | 10.0 | Batas ukuran file untuk routing ke worker |
 | `HEARTBEAT_INTERVAL_SEC` | 10 | Interval heartbeat worker |
 | `HEARTBEAT_TIMEOUT_SEC` | 15 | Timeout untuk deteksi offline |
-| `TOKEN_EXPIRY_SEC` | 300 | Masa berlaku upload token |
-
----
-
-## 📋 Skenario Demo
-
-1. **Tampilkan Dashboard** - Tidak ada nodes
-2. **Jalankan 4 Worker** - Masing-masing anggota jalankan worker, tampil di dashboard
-3. **Upload File Kecil (<10MB)** - Masuk ke `master-local`
-4. **Upload File Besar (>10MB)** - Masuk ke salah satu worker
-5. **Matikan 1 Worker** - Dalam 15 detik status jadi OFFLINE
-6. **Nyalakan Kembali** - Status kembali ONLINE
-7. **Tunjukkan `benchmark_log.csv`** - Data throughput tercatat
+| `TOKEN_EXPIRY_SEC` | 300 | Masa berlaku upload token (5 menit) |
 
 ---
 
